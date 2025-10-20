@@ -1,0 +1,320 @@
+// Data stores (in-memory, optionally sync with localStorage)
+let students = [];
+let teachers = [];
+let classes = []; // { id, name, subjects: [subjectName] }
+let attendanceRecords = []; // { studentId, classId, date, present: true/false }
+let activities = []; // { id, title, classId, date, type }
+
+// Utility: load/save from localStorage
+function loadData() {
+  students = JSON.parse(localStorage.getItem('sms_students') || '[]');
+  teachers = JSON.parse(localStorage.getItem('sms_teachers') || '[]');
+  classes = JSON.parse(localStorage.getItem('sms_classes') || '[]');
+  attendanceRecords = JSON.parse(localStorage.getItem('sms_attendance') || '[]');
+  activities = JSON.parse(localStorage.getItem('sms_activities') || '[]');
+}
+function saveData() {
+  localStorage.setItem('sms_students', JSON.stringify(students));
+  localStorage.setItem('sms_teachers', JSON.stringify(teachers));
+  localStorage.setItem('sms_classes', JSON.stringify(classes));
+  localStorage.setItem('sms_attendance', JSON.stringify(attendanceRecords));
+  localStorage.setItem('sms_activities', JSON.stringify(activities));
+}
+
+// Render navigation & views
+document.querySelectorAll('#nav button').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    const view = btn.getAttribute('data-view');
+    renderView(view);
+  });
+});
+
+function renderView(view) {
+  const content = document.getElementById('content');
+  content.innerHTML = ''; // clear
+  if (view === 'students') renderStudentsView(content);
+  else if (view === 'teachers') renderTeachersView(content);
+  else if (view === 'classes') renderClassesView(content);
+  else if (view === 'attendance') renderAttendanceView(content);
+  else if (view === 'activities') renderActivitiesView(content);
+  else if (view === 'reports') renderReportsView(content);
+}
+
+// Students View
+function renderStudentsView(root) {
+  const div = document.createElement('div');
+  div.className = 'section';
+  div.innerHTML = `<h2>Students</h2>
+    <input type="text" id="stuName" placeholder="Student Name" />
+    <select id="stuClassSelect"><option value="">Select Class</option></select>
+    <button id="addStuBtn">Add Student</button>
+    <table id="stuTable"><thead><tr><th>Name</th><th>Class</th></tr></thead><tbody></tbody></table>
+  `;
+  root.appendChild(div);
+
+  refreshClassSelect('stuClassSelect');
+  const tbody = div.querySelector('#stuTable tbody');
+
+  function refreshList(){
+    tbody.innerHTML = '';
+    students.forEach(s=>{
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td>${s.name}</td><td>${ getClassNameById(s.classId) }</td>`;
+      tbody.appendChild(tr);
+    });
+  }
+
+  document.getElementById('addStuBtn').addEventListener('click', ()=>{
+    const name = document.getElementById('stuName').value.trim();
+    const classId = document.getElementById('stuClassSelect').value;
+    if (!name || !classId) {
+      alert('Enter name and select class');
+      return;
+    }
+    students.push({ id: Date.now(), name, classId });
+    saveData();
+    document.getElementById('stuName').value = '';
+    refreshList();
+  });
+
+  refreshList();
+}
+
+// Teachers View
+function renderTeachersView(root) {
+  const div = document.createElement('div');
+  div.className = 'section';
+  div.innerHTML = `<h2>Teachers</h2>
+    <input type="text" id="teaName" placeholder="Teacher Name" />
+    <button id="addTeaBtn">Add Teacher</button>
+    <table id="teaTable"><thead><tr><th>Name</th></tr></thead><tbody></tbody></table>
+  `;
+  root.appendChild(div);
+  const tbody = div.querySelector('#teaTable tbody');
+
+  function refreshList(){
+    tbody.innerHTML = '';
+    teachers.forEach(t=>{
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td>${t.name}</td>`;
+      tbody.appendChild(tr);
+    });
+  }
+
+  document.getElementById('addTeaBtn').addEventListener('click', ()=>{
+    const name = document.getElementById('teaName').value.trim();
+    if (!name) {
+      alert('Enter teacher name');
+      return;
+    }
+    teachers.push({ id: Date.now(), name });
+    saveData();
+    document.getElementById('teaName').value = '';
+    refreshList();
+  });
+
+  refreshList();
+}
+
+// Classes & Subjects View
+function renderClassesView(root) {
+  const div = document.createElement('div');
+  div.className = 'section';
+  div.innerHTML = `<h2>Classes & Subjects</h2>
+    <input type="text" id="clsName" placeholder="Class Name (e.g. Grade 10)" />
+    <button id="addClsBtn">Add Class</button>
+    <table id="clsTable"><thead><tr><th>Class Name</th><th>Subjects</th></tr></thead><tbody></tbody></table>
+
+    <div class="section">
+      <h3>Add Subject to Class</h3>
+      <select id="subjClsSelect"><option value="">Select Class</option></select>
+      <input type="text" id="subjName" placeholder="Subject Name" />
+      <button id="addSubjBtn">Add Subject</button>
+    </div>
+  `;
+  root.appendChild(div);
+
+  refreshClassList();
+  refreshClassSelect('subjClsSelect');
+
+  const tbody = div.querySelector('#clsTable tbody');
+
+  function refreshList(){
+    tbody.innerHTML = '';
+    classes.forEach(c=>{
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td>${c.name}</td><td>${c.subjects.join(', ')}</td>`;
+      tbody.appendChild(tr);
+    });
+  }
+
+  document.getElementById('addClsBtn').addEventListener('click', ()=>{
+    const name = document.getElementById('clsName').value.trim();
+    if (!name) { alert('Enter class name'); return; }
+    classes.push({ id: Date.now(), name, subjects: [] });
+    saveData();
+    document.getElementById('clsName').value = '';
+    refreshList();
+    refreshClassSelect('subjClsSelect');
+  });
+
+  document.getElementById('addSubjBtn').addEventListener('click', ()=>{
+    const classId = document.getElementById('subjClsSelect').value;
+    const subj = document.getElementById('subjName').value.trim();
+    if(!classId || !subj) { alert('Select class and enter subject'); return; }
+    const c = classes.find(x=>x.id == classId);
+    if (c.subjects.includes(subj)) { alert('Subject already added'); return; }
+    c.subjects.push(subj);
+    saveData();
+    document.getElementById('subjName').value = '';
+    refreshList();
+  });
+
+  refreshList();
+}
+
+// Attendance View
+function renderAttendanceView(root) {
+  const div = document.createElement('div');
+  div.className = 'section';
+  div.innerHTML = `<h2>Attendance</h2>
+    <select id="attClassSelect"><option value="">Select Class</option></select>
+    <button id="loadStuBtn">Load Students</button>
+    <div id="attList"></div>
+    <button id="saveAttBtn">Save Attendance</button>
+  `;
+  root.appendChild(div);
+
+  refreshClassSelect('attClassSelect');
+
+  document.getElementById('loadStuBtn').addEventListener('click', ()=>{
+    const classId = document.getElementById('attClassSelect').value;
+    if (!classId) { alert('Select class'); return; }
+    const stuList = students.filter(s=>s.classId == classId);
+    const attDiv = document.getElementById('attList');
+    attDiv.innerHTML = '';
+    const dateStr = new Date().toISOString().split('T')[0];
+    stuList.forEach(s=>{
+      const label = document.createElement('label');
+      label.innerHTML = `<input type="checkbox" data-id="${s.id}" checked /> ${s.name}`;
+      attDiv.appendChild(label);
+      attDiv.appendChild(document.createElement('br'));
+    });
+  });
+
+  document.getElementById('saveAttBtn').addEventListener('click', ()=>{
+    const classId = document.getElementById('attClassSelect').value;
+    const dateStr = new Date().toISOString().split('T')[0];
+    document.querySelectorAll('#attList input[type=checkbox]').forEach(cb=>{
+      const studentId = cb.getAttribute('data-id');
+      const present = cb.checked;
+      attendanceRecords.push({ studentId, classId, date: dateStr, present });
+    });
+    saveData();
+    alert('Attendance saved for ' + dateStr);
+  });
+}
+
+// Activities / Exams View
+function renderActivitiesView(root) {
+  const div = document.createElement('div');
+  div.className = 'section';
+  div.innerHTML = `<h2>Activities / Exams</h2>
+    <input type="text" id="actTitle" placeholder="Activity Title" />
+    <select id="actClassSelect"><option value="">Select Class</option></select>
+    <input type="date" id="actDate" />
+    <select id="actType"><option value="">Select Type</option><option value="Assignment">Assignment</option><option value="Exam">Exam</option></select>
+    <button id="addActBtn">Add Activity</button>
+    <table id="actTable"><thead><tr><th>Title</th><th>Class</th><th>Date</th><th>Type</th></tr></thead><tbody></tbody></table>
+  `;
+  root.appendChild(div);
+
+  refreshClassSelect('actClassSelect');
+  const tbody = div.querySelector('#actTable tbody');
+
+  function refreshList(){
+    tbody.innerHTML = '';
+    activities.forEach(a=>{
+      const cls = getClassNameById(a.classId);
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td>${a.title}</td><td>${cls}</td><td>${a.date}</td><td>${a.type}</td>`;
+      tbody.appendChild(tr);
+    });
+  }
+
+  document.getElementById('addActBtn').addEventListener('click', ()=>{
+    const title = document.getElementById('actTitle').value.trim();
+    const classId = document.getElementById('actClassSelect').value;
+    const date = document.getElementById('actDate').value;
+    const type = document.getElementById('actType').value;
+    if (!title || !classId || !date || !type) {
+      alert('Fill all fields');
+      return;
+    }
+    activities.push({ id: Date.now(), title, classId, date, type });
+    saveData();
+    document.getElementById('actTitle').value = '';
+    document.getElementById('actDate').value = '';
+    document.getElementById('actType').value = '';
+    refreshList();
+  });
+
+  refreshList();
+}
+
+// Reports View
+function renderReportsView(root) {
+  const div = document.createElement('div');
+  div.className = 'section';
+  div.innerHTML = `<h2>Reports</h2>
+    <h3>Attendance Summary</h3>
+    <select id="repClassSelect"><option value="">Select Class</option></select>
+    <button id="genAttRepBtn">Generate</button>
+    <div id="attRepOutput"></div>
+  `;
+  root.appendChild(div);
+  refreshClassSelect('repClassSelect');
+
+  document.getElementById('genAttRepBtn').addEventListener('click', ()=>{
+    const classId = document.getElementById('repClassSelect').value;
+    if (!classId) { alert('Select class'); return; }
+    const recs = attendanceRecords.filter(r=>r.classId==classId);
+    const summary = {};
+    recs.forEach(r=>{
+      summary[r.date] = summary[r.date] || { present:0, total:0 };
+      summary[r.date].total += 1;
+      if (r.present) summary[r.date].present +=1;
+    });
+    const divOut = document.getElementById('attRepOutput');
+    divOut.innerHTML = '<table><thead><tr><th>Date</th><th>Present</th><th>Total</th><th>% Present</th></tr></thead><tbody></tbody></table>';
+    const tbody = divOut.querySelector('tbody');
+    Object.entries(summary).forEach(([date, vals])=>{
+      const tr = document.createElement('tr');
+      const pct = ((vals.present/vals.total)*100).toFixed(1) + '%';
+      tr.innerHTML = `<td>${date}</td><td>${vals.present}</td><td>${vals.total}</td><td>${pct}</td>`;
+      tbody.appendChild(tr);
+    });
+  });
+}
+
+// Helper functions
+function refreshClassSelect(selectId) {
+  const sel = document.getElementById(selectId);
+  if (!sel) return;
+  sel.innerHTML = '<option value="">Select Class</option>';
+  classes.forEach(c=>{
+    const opt = document.createElement('option');
+    opt.value = c.id;
+    opt.textContent = c.name;
+    sel.appendChild(opt);
+  });
+}
+
+function getClassNameById(id) {
+  const c = classes.find(c=>c.id==id);
+  return c ? c.name : '';
+}
+
+// Initialization
+loadData();
+renderView('students');
